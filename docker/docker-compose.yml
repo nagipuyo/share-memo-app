@@ -1,0 +1,66 @@
+version: "3.9"
+
+services:
+  app:
+    build:
+      context: ../
+      dockerfile: docker/Dockerfile
+    container_name: fuelphp-app
+    ports:
+      - "80:80"
+    volumes:
+      - ../:/var/www/html/my_fuel_project
+    environment:
+      # FuelPHP から DB 接続に使う値（例）
+      DB_HOST: db
+      DB_NAME: fuelphp
+      DB_USER: fuel
+      DB_PASS: fuelpass
+      TZ: Asia/Tokyo
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - fuelphp-network
+    restart: unless-stopped
+
+  db:
+    build:
+      context: ../
+      dockerfile: docker/db/Dockerfile
+    container_name: fuelphp-db
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: fuelphp
+      MYSQL_USER: fuel
+      MYSQL_PASSWORD: fuelpass
+      TZ: Asia/Tokyo
+    # ホスト公開が不要ならこの行を削除してもOK
+    ports:
+      - "3306:3306"
+    volumes:
+      # ★ データ永続化（固定名ボリューム）
+      - fuelphp-mysql-data:/var/lib/mysql
+      # （任意）初回だけ実行したいSQLを置く
+      # - ../docker/db/init:/docker-entrypoint-initdb.d:ro
+    command: [
+      "--character-set-server=utf8mb4",
+      "--collation-server=utf8mb4_unicode_ci",
+      "--default-authentication-plugin=mysql_native_password"
+    ]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - fuelphp-network
+    restart: unless-stopped
+
+networks:
+  fuelphp-network:
+    driver: bridge
+
+volumes:
+  fuelphp-mysql-data:
+    name: fuelphp-mysql-data
